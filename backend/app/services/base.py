@@ -44,9 +44,26 @@ class BaseModuleService:
     def get_entry(self, entry_id: int) -> dict[str, Any] | None:
         return store.find(self.MODULE, entry_id)
 
-    def create_entry(self, values: dict[str, Any]) -> tuple[dict[str, Any] | None, list[str]]:
+    def create_entry(
+        self, values: dict[str, Any], idempotency_key: str | None = None
+    ) -> tuple[dict[str, Any] | None, list[str], bool]:
+        """登记记录。
+
+        带幂等键时，同一原请求重做只返回首次结果，不产生第二份有效记录。
+        返回 (记录, 缺失字段, 首次创建?)。
+        """
+        if idempotency_key:
+            scope = f"create:{self.MODULE}"
+            seen = store.find_idempotency(idempotency_key)
+            if seen is not None and seen["scope"] == scope:
+                return seen["response"].get("entry"), [], False
         with store.edit(self.MODULE):
-            return self._create_entry(values)
+            entry, missing = self._create_entry(values)
+            if entry is not None and idempotency_key:
+                store.remember_idempotency(
+                    idempotency_key, scope, {"entry": entry}
+                )
+            return entry, missing, entry is not None
 
     def _create_entry(self, values: dict[str, Any]) -> tuple[dict[str, Any] | None, list[str]]:
         missing = [
@@ -64,9 +81,31 @@ class BaseModuleService:
         rows.append(entry)
         return entry, []
 
-    def run_action(self, entry_id: int, action: str) -> tuple[dict[str, Any] | None, str]:
+    def run_action(
+        self,
+        entry_id: int,
+        action: str,
+        idempotency_key: str | None = None,
+    ) -> tuple[dict[str, Any] | None, str, bool]:
+        """执行状态动作。
+
+        带幂等键时重做返回首次动作结果，不会把状态再推进一次。
+        返回 (记录, 消息, 首次执行?)。
+        """
+        if idempotency_key:
+            scope = f"action:{self.MODULE}:{action}"
+            seen = store.find_idempotency(idempotency_key)
+            if seen is not None and seen["scope"] == scope:
+                return seen["response"].get("entry"), seen["response"].get(
+                    "message", "原请求已受理，返回首次结果"
+                ), False
         with store.edit(self.MODULE):
-            return self._run_action(entry_id, action)
+            entry, message = self._run_action(entry_id, action)
+            if entry is not None and idempotency_key:
+                store.remember_idempotency(
+                    idempotency_key, scope, {"entry": entry, "message": message}
+                )
+            return entry, message, entry is not None
 
     def _run_action(self, entry_id: int, action: str) -> tuple[dict[str, Any] | None, str]:
         entry = store.find(self.MODULE, entry_id)
@@ -80,8 +119,15 @@ class BaseModuleService:
             field = hold['match_field']
             if not entry.get(field):
                 return None, f"缺少{field}，无法核验"
-            if any(row.get(field) == entry[field] and row['status'] == hold['source_status']
-                   for row in store.rows(hold['source'])):
+            # 自身已处于终态：同一原请求/重复操作不得再推进，避免第二份有效归档。
+            if entry.get("status") == hold["source_status"]:
+                return None, f"{self.ENTITY}已处于{hold['source_status']}，{hold['message']}"
+            if any(
+                row.get("id") != entry_id
+                and row.get(field) == entry[field]
+                and row['status'] == hold['source_status']
+                for row in store.rows(hold['source'])
+            ):
                 return None, hold['message']
         entry["status"] = target
         entry["pending"] = target not in ("已确认", self.STATUS_ORDER[-1])

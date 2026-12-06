@@ -75,3 +75,10 @@ npm run dev
 - 各模块的校验和状态流转位于对应的服务文件中。
 - 列表接口统一返回 `{ items, total, page, size }`，动作接口统一返回 `{ ok, message }`。
 - 状态流转只允许在 `app/services` 里改，路由层不做业务判断。
+
+## 持久卷迁移与切换
+
+数据库路径由环境变量 `WORKBENCH_DB` 指定，`docker-compose.yml` 默认挂命名卷
+`workbench_named_data` 到 `/data`；迁移前的旧实例形态见 `docker-compose.legacy.yml`。
+存量迁移、受控切换、失败注入与可核查回滚的操作手册与端到端验收见 [`ops/README.md`](ops/README.md)，
+核心保证：示例数据不覆盖同编号真实记录、切换回执双库可查、原请求幂等、归档两阶段受理。

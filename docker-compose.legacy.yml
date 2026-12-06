@@ -1,0 +1,11 @@
+# 迁移前的旧实例形态：数据库写在容器内部匿名/自建路径，没有命名卷。
+# 用法：docker compose -f docker-compose.yml -f docker-compose.legacy.yml up -d
+# 旧容器持续对外服务，其库文件位于 /srv/app/runtime/workbench.sqlite3。
+services:
+  backend:
+    environment:
+      - APP_ENV=local
+      - WORKBENCH_DB=/srv/app/runtime/workbench.sqlite3
+    volumes: !reset []
+  migrate:
+    profiles: ["migrate-disabled"]

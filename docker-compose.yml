@@ -5,6 +5,10 @@ services:
       - "8000:8000"
     environment:
       - APP_ENV=local
+      # 数据库固定落在命名卷挂载点；迁移工具与回滚脚本都围绕该路径工作。
+      - WORKBENCH_DB=/data/workbench.sqlite3
+    volumes:
+      - workbench_data:/data
   frontend:
     build: ./frontend
     ports:
@@ -14,3 +18,24 @@ services:
       VITE_PROXY_TARGET: http://backend:8000
     depends_on:
       - backend
+
+  # 一次性迁移任务：docker compose --profile migrate run --rm migrate \
+  #   --source /legacy/workbench.sqlite3 --target /data/workbench.sqlite3 --quarter 2026年Q3
+  # 演练失败切换追加 --fail-after-copy。
+  migrate:
+    build: ./backend
+    profiles: ["migrate"]
+    entrypoint: ["python", "/ops/migrate-volume.py"]
+    command: ["--help"]
+    environment:
+      - WORKBENCH_DB=/data/workbench.sqlite3
+    volumes:
+      - workbench_data:/data
+      - workbench_legacy:/legacy
+      - ./ops:/ops:ro
+
+volumes:
+  workbench_data:
+    name: workbench_named_data
+  workbench_legacy:
+    name: workbench_legacy_data

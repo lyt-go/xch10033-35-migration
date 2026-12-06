@@ -1,4 +1,6 @@
 /backend/runtime/
+# 卷/容器模拟测试台的本地「卷」与进程日志
+/runtime-sim/
 # ===== 依赖目录 =====
 node_modules/
 **/node_modules/

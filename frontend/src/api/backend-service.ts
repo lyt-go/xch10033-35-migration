@@ -68,3 +68,93 @@ export async function loadOverview(): Promise<OverviewResult> {
   if (!response.ok) throw new Error('运营概览读取失败')
   return await response.json()
 }
+
+// ========== 持久卷切换流程 ==========
+
+export type CutoverReceipt = {
+  receipt_id: string
+  quarter: string
+  source_path: string
+  target_path: string
+  source_sha256: string
+  target_sha256: string
+  row_counts: Record<string, number>
+  status: string
+  failure_reason: string
+  previous_receipt_id: string
+  issued_at: string
+  confirmed_at: string
+}
+
+export async function listReceipts(quarter?: string): Promise<{ items: CutoverReceipt[] }> {
+  const query = new URLSearchParams()
+  if (quarter) query.set('quarter', quarter)
+  const response = await request(`/api/cutover/receipts?${query.toString()}`)
+  if (!response.ok) throw new Error('切换回执读取失败')
+  return await response.json()
+}
+
+export async function getReceipt(receiptId: string): Promise<CutoverReceipt> {
+  const response = await request(`/api/cutover/receipts/${encodeURIComponent(receiptId)}`)
+  if (!response.ok) throw new Error('切换回执不存在')
+  return await response.json()
+}
+
+export async function publishDisclosure(
+  values: Record<string, string>,
+  idempotencyKey: string,
+): Promise<ActionResult & { created: boolean }> {
+  const response = await request('/api/cutover/publish', {
+    method: 'POST',
+    body: JSON.stringify({ values, idempotency_key: idempotencyKey }),
+  })
+  return await response.json()
+}
+
+export async function addDisclosureFeedback(
+  discloseId: number,
+  content: string,
+  idempotencyKey: string,
+): Promise<{ ok: boolean; message: string; feedback: Record<string, unknown> }> {
+  const response = await request(
+    `/api/cutover/public-disclose/${discloseId}/feedback`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ content, idempotency_key: idempotencyKey }),
+    },
+  )
+  return await response.json()
+}
+
+export async function requestArchive(
+  summaryId: number,
+  idempotencyKey: string,
+): Promise<{ ok: boolean; message: string; request: Record<string, unknown> }> {
+  const response = await request(`/api/cutover/data-summary/${summaryId}/archive`, {
+    method: 'POST',
+    body: JSON.stringify({ idempotency_key: idempotencyKey }),
+  })
+  return await response.json()
+}
+
+export async function confirmArchive(
+  requestId: string,
+): Promise<{ ok: boolean; message: string; request: Record<string, unknown> }> {
+  const response = await request(
+    `/api/cutover/archive-requests/${encodeURIComponent(requestId)}/confirm`,
+    { method: 'POST', body: JSON.stringify({}) },
+  )
+  return await response.json()
+}
+
+export async function loadPairing(): Promise<{ items: Record<string, unknown>[] }> {
+  const response = await request('/api/cutover/pairing')
+  if (!response.ok) throw new Error('配对核查读取失败')
+  return await response.json()
+}
+
+export async function loadSummaryPage(): Promise<{ items: Record<string, unknown>[] }> {
+  const response = await request('/api/cutover/summary-page')
+  if (!response.ok) throw new Error('数据汇总页读取失败')
+  return await response.json()
+}

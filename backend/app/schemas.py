@@ -24,8 +24,11 @@ class ActionResult(BaseModel):
 class EntryPayload(BaseModel):
     values: dict[str, Any] = Field(default_factory=dict)
     remark: str | None = None
+    # 原请求幂等键：切换中断后同一原请求重做不产生第二份有效公告。
+    idempotency_key: str | None = None
 
 
 class ActionPayload(BaseModel):
     action: str
     remark: str | None = None
+    idempotency_key: str | None = None
